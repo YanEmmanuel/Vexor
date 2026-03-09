@@ -10,6 +10,9 @@ on:
       - main
       - master
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     name: Build and Test (${{ matrix.os }})
@@ -38,3 +41,84 @@ jobs:
 
       - name: Test
         run: dotnet test Vexor.Tests/Vexor.Tests.csproj --configuration Release --no-build --verbosity normal
+
+  release:
+    name: Tag and Release
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Determine release tag
+        id: version
+        shell: bash
+        run: |
+          existing_tag="$(git tag --points-at HEAD --list 'v*' | sort -V | tail -n 1)"
+
+          if [ -n "$existing_tag" ]; then
+            echo "tag=$existing_tag" >> "$GITHUB_OUTPUT"
+            echo "version=${existing_tag#v}" >> "$GITHUB_OUTPUT"
+            echo "created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          latest_tag="$(git tag --list 'v*' --sort=-version:refname | head -n 1)"
+
+          if [ -z "$latest_tag" ]; then
+            next_tag="v0.1.0"
+          else
+            version="${latest_tag#v}"
+            IFS='.' read -r major minor patch <<< "$version"
+            next_tag="v${major}.${minor}.$((patch + 1))"
+          fi
+
+          echo "tag=$next_tag" >> "$GITHUB_OUTPUT"
+          echo "version=${next_tag#v}" >> "$GITHUB_OUTPUT"
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
+      - name: Create git tag
+        if: steps.version.outputs.created == 'true'
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "${{ steps.version.outputs.tag }}" -m "Release ${{ steps.version.outputs.tag }}"
+          git push origin "${{ steps.version.outputs.tag }}"
+
+      - name: Publish linux-x64
+        run: dotnet publish Vexor.Cli/Vexor.Cli.csproj --configuration Release --runtime linux-x64 --self-contained false -p:RestoreForce=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/publish/linux-x64
+
+      - name: Publish win-x64
+        run: dotnet publish Vexor.Cli/Vexor.Cli.csproj --configuration Release --runtime win-x64 --self-contained false -p:RestoreForce=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o artifacts/publish/win-x64
+
+      - name: Package linux-x64
+        shell: bash
+        run: tar -C artifacts/publish/linux-x64 -czf "artifacts/vexor-${{ steps.version.outputs.tag }}-linux-x64.tar.gz" .
+
+      - name: Package win-x64
+        shell: bash
+        run: |
+          cd artifacts/publish/win-x64
+          zip -r "../../vexor-${{ steps.version.outputs.tag }}-win-x64.zip" .
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Vexor ${{ steps.version.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            artifacts/vexor-${{ steps.version.outputs.tag }}-linux-x64.tar.gz
+            artifacts/vexor-${{ steps.version.outputs.tag }}-win-x64.zip
