@@ -21,7 +21,11 @@ public sealed class ExecutionPlanComposerTests
         new CreateGifPlanner(),
         new GenerateThumbnailPlanner(),
         new ConcatClipsPlanner(),
-        new BurnSubtitlesPlanner()
+        new BurnSubtitlesPlanner(),
+        new AttachSubtitlesPlanner(),
+        new AddSubtitlesPlanner(),
+        new ApplyColorFilterPlanner(),
+        new AdvancedFfmpegPlanner()
     ]);
 
     [Fact]
@@ -416,6 +420,148 @@ public sealed class ExecutionPlanComposerTests
         Assert.Contains(result.Value!.VideoFilters, filter => filter.StartsWith("pad=", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Value.VideoFilters, filter => filter.StartsWith("crop=", StringComparison.Ordinal));
         Assert.Contains(result.Value.Notes, note => note.Contains("padding is preferred", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ComposeAsync_BuildsSelectableSubtitleAttachmentPlan()
+    {
+        var result = await _composer.ComposeAsync(
+            new MediaIntent
+            {
+                InputPath = "video.mp4",
+                Goals =
+                [
+                    new IntentGoal
+                    {
+                        Kind = IntentGoalKinds.AttachSubtitles,
+                        Parameters = new Dictionary<string, string?>
+                        {
+                            ["subtitle_file"] = "captions.srt"
+                        }
+                    }
+                ],
+                Output = new OutputTarget
+                {
+                    ContainerFormat = "mp4"
+                }
+            },
+            new MediaProfile
+            {
+                InputPath = "video.mp4",
+                HasAudio = true,
+                HasVideo = true
+            });
+
+        Assert.True(result.IsValid);
+        Assert.Equal(2, result.Value!.Inputs.Count);
+        Assert.Equal("captions.srt", result.Value.Inputs[1].Path);
+        Assert.Equal(["-map", "0", "-map", "1:0"], result.Value.MapOptions);
+        Assert.Contains("mov_text", result.Value.CodecOptions);
+    }
+
+    [Fact]
+    public async Task ComposeAsync_AppendsAdvancedFfmpegOptions()
+    {
+        var result = await _composer.ComposeAsync(
+            new MediaIntent
+            {
+                InputPath = "video.mp4",
+                Goals =
+                [
+                    new IntentGoal
+                    {
+                        Kind = IntentGoalKinds.AdvancedFfmpeg,
+                        Parameters = new Dictionary<string, string?>
+                        {
+                            ["global_options"] = "-loglevel error",
+                            ["ffmpeg_args"] = "-crf 18 -preset slow -shortest",
+                            ["video_filter"] = "eq=contrast=1.1",
+                            ["audio_filter"] = "loudnorm"
+                        }
+                    }
+                ]
+            },
+            new MediaProfile
+            {
+                InputPath = "video.mp4",
+                HasAudio = true,
+                HasVideo = true
+            });
+
+        Assert.True(result.IsValid);
+        Assert.Equal(["-hide_banner", "-y", "-loglevel", "error"], result.Value!.GlobalOptions);
+        Assert.Contains("eq=contrast=1.1", result.Value.VideoFilters);
+        Assert.Contains("loudnorm", result.Value.AudioFilters);
+        Assert.Contains("-crf", result.Value.OutputOptions);
+        Assert.Contains("18", result.Value.OutputOptions);
+        Assert.Contains("-preset", result.Value.OutputOptions);
+        Assert.Contains("slow", result.Value.OutputOptions);
+        Assert.Contains("-shortest", result.Value.OutputOptions);
+    }
+
+    [Fact]
+    public async Task ComposeAsync_BuildsSemanticAttachSubtitlePlan()
+    {
+        var result = await _composer.ComposeAsync(
+            new MediaIntent
+            {
+                InputPath = "video.mp4",
+                Goals =
+                [
+                    new IntentGoal
+                    {
+                        Kind = IntentGoalKinds.AddSubtitles,
+                        Parameters = new Dictionary<string, string?>
+                        {
+                            ["subtitle_file"] = "captions.srt",
+                            ["mode"] = "attach",
+                            ["language"] = "por"
+                        }
+                    }
+                ]
+            },
+            new MediaProfile
+            {
+                InputPath = "video.mp4",
+                HasAudio = true,
+                HasVideo = true
+            });
+
+        Assert.True(result.IsValid);
+        Assert.Equal(2, result.Value!.Inputs.Count);
+        Assert.Contains("-metadata:s:s:0", result.Value.OutputOptions);
+        Assert.Contains("language=por", result.Value.OutputOptions);
+    }
+
+    [Fact]
+    public async Task ComposeAsync_BuildsColorFilterPlan()
+    {
+        var result = await _composer.ComposeAsync(
+            new MediaIntent
+            {
+                InputPath = "video.mp4",
+                Goals =
+                [
+                    new IntentGoal
+                    {
+                        Kind = IntentGoalKinds.ApplyColorFilter,
+                        Parameters = new Dictionary<string, string?>
+                        {
+                            ["style"] = "noir"
+                        }
+                    }
+                ]
+            },
+            new MediaProfile
+            {
+                InputPath = "video.mp4",
+                HasAudio = true,
+                HasVideo = true
+            });
+
+        Assert.True(result.IsValid);
+        Assert.Contains(result.Value!.VideoFilters, filter => filter.Contains("hue=s=0", StringComparison.Ordinal));
+        Assert.Contains(result.Value.Notes, note => note.Contains("Color filter", StringComparison.Ordinal));
     }
 
     private static int CountOptionOccurrences(IReadOnlyList<string> tokens, string option)

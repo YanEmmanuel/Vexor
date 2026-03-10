@@ -1,5 +1,6 @@
 using Vexor.Abstractions;
 using Vexor.Domain.Intent;
+using Vexor.Domain.Semantics;
 using Vexor.IntentParsing;
 
 namespace Vexor.IntentResolution;
@@ -110,6 +111,12 @@ public sealed class IntentEnricher : IIntentEnricher
 
         foreach (var goal in goals)
         {
+            if (string.Equals(goal.Kind, IntentGoalKinds.AddSubtitles, StringComparison.OrdinalIgnoreCase) &&
+                string.IsNullOrWhiteSpace(goal.Get("mode")))
+            {
+                goal.Parameters["mode"] = SemanticMediaCatalog.SubtitleModeBurn;
+            }
+
             if (string.Equals(goal.Kind, IntentGoalKinds.ConvertFormat, StringComparison.OrdinalIgnoreCase) &&
                 string.IsNullOrWhiteSpace(goal.Get("format")))
             {

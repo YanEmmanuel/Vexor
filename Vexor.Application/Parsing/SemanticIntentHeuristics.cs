@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Vexor.Domain.Intent;
+using Vexor.Domain.Semantics;
 
 namespace Vexor.IntentParsing;
 
@@ -103,6 +104,47 @@ internal static class SemanticIntentHeuristics
         "\\b(?:subtitles?|legendas?)\\b.*\\b(?:burn|embed|hardcode|queimar|gravar)\\b|\\b(?:burn|embed|hardcode|queimar|gravar)\\b.*\\b(?:subtitles?|legendas?)\\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex AttachSubtitleCueRegex = new(
+        "\\b(?:attach|inject|add|include|mux|soft|selectable|track|faixa|anexar|injetar|adicionar|incluir|muxar|selecion[aá]vel)\\b.*\\b(?:subtitles?|legendas?)\\b|\\b(?:subtitles?|legendas?)\\b.*\\b(?:attach|inject|add|include|mux|soft|selectable|track|faixa|anexar|injetar|adicionar|incluir|muxar|selecion[aá]vel)\\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex AddSubtitleCueRegex = new(
+        "\\b(?:add|put|include|place|coloca|colocar|bota|botar|adiciona|adicionar|p[oõ]e|por)\\b.*\\b(?:subtitles?|legendas?)\\b|\\b(?:subtitles?|legendas?)\\b.*\\b(?:add|put|include|place|coloca|colocar|bota|botar|adiciona|adicionar|p[oõ]e|por)\\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ColorFilterCueRegex = new(
+        "\\b(?:color\\s+filter|colour\\s+filter|color\\s+grade|color\\s+grading|look|visual|filtro\\s+de\\s+cor|grade\\s+de\\s+cor|tratamento\\s+de\\s+cor)\\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex SubtitleLanguageRegex = new(
+        "\\b(?:in|em)\\s+(?<language>portuguese|portugu[eê]s|pt-br|english|ingl[eê]s|ingles|spanish|espanhol|french|franc[eê]s|frances|german|alem[aã]o|alemao|japanese|japon[eê]s|japones)\\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex FfmpegArgsDirectiveRegex = BuildDirectiveRegex(
+        "ffmpeg\\s+args?",
+        "raw\\s+ffmpeg(?:\\s+args?)?",
+        "ffmpeg\\s+options?",
+        "op[cç][õo]es\\s+ffmpeg");
+
+    private static readonly Regex GlobalOptionsDirectiveRegex = BuildDirectiveRegex(
+        "global\\s+options?",
+        "ffmpeg\\s+global\\s+options?",
+        "op[cç][õo]es\\s+globais(?:\\s+do\\s+ffmpeg)?");
+
+    private static readonly Regex VideoFilterDirectiveRegex = BuildDirectiveRegex(
+        "video\\s+filter",
+        "ffmpeg\\s+video\\s+filter",
+        "filtro\\s+de\\s+v[ií]deo");
+
+    private static readonly Regex AudioFilterDirectiveRegex = BuildDirectiveRegex(
+        "audio\\s+filter",
+        "ffmpeg\\s+audio\\s+filter",
+        "filtro\\s+de\\s+[áa]udio");
+
+    private static readonly Regex FilterComplexDirectiveRegex = BuildDirectiveRegex(
+        "filter[_\\s-]?complex",
+        "ffmpeg\\s+filter[_\\s-]?complex");
+
     private static readonly Regex QualityBalancedRegex = new(
         "balanced|keep\\s+quality|without\\s+(?:ruining|destroying)\\s+quality|without\\s+losing\\s+too\\s+much\\s+quality|lighter\\s+but\\s+still\\s+good|sem\\s+perder\\s+muita\\s+qualidade|sem\\s+destruir\\s+a\\s+qualidade|qualidade\\s+equilibrada|sem\\s+ficar\\s+horroroso|sem\\s+ficar\\s+estranho",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -129,6 +171,15 @@ internal static class SemanticIntentHeuristics
     };
 
     private const string DefaultApproximateTrimToleranceSeconds = "0.5";
+
+    private static readonly IReadOnlyList<Regex> AdvancedDirectiveRegexes =
+    [
+        FfmpegArgsDirectiveRegex,
+        GlobalOptionsDirectiveRegex,
+        VideoFilterDirectiveRegex,
+        AudioFilterDirectiveRegex,
+        FilterComplexDirectiveRegex
+    ];
 
     public static MediaIntent BuildHeuristicIntent(string instruction)
     {
@@ -169,6 +220,55 @@ internal static class SemanticIntentHeuristics
         return FileRegex.Matches(instruction)
             .Select(match => CleanToken(match.Value))
             .FirstOrDefault(path => SubtitleExtensions.Contains(Path.GetExtension(path)));
+    }
+
+    public static string? ExtractSubtitleLanguage(string instruction)
+    {
+        var match = SubtitleLanguageRegex.Match(instruction);
+
+        if (!match.Success)
+        {
+            var normalized = instruction.ToLowerInvariant();
+
+            if (normalized.Contains("portugu", StringComparison.Ordinal))
+            {
+                return "por";
+            }
+
+            if (normalized.Contains("english", StringComparison.Ordinal) ||
+                normalized.Contains("ingl", StringComparison.Ordinal))
+            {
+                return "eng";
+            }
+
+            if (normalized.Contains("espanh", StringComparison.Ordinal) ||
+                normalized.Contains("spanish", StringComparison.Ordinal))
+            {
+                return "spa";
+            }
+
+            if (normalized.Contains("franc", StringComparison.Ordinal) ||
+                normalized.Contains("french", StringComparison.Ordinal))
+            {
+                return "fra";
+            }
+
+            if (normalized.Contains("alem", StringComparison.Ordinal) ||
+                normalized.Contains("german", StringComparison.Ordinal))
+            {
+                return "deu";
+            }
+
+            if (normalized.Contains("japon", StringComparison.Ordinal) ||
+                normalized.Contains("japanese", StringComparison.Ordinal))
+            {
+                return "jpn";
+            }
+
+            return null;
+        }
+
+        return NormalizeLanguageCode(match.Groups["language"].Value);
     }
 
     public static string? ExtractOutputFormat(string instruction)
@@ -253,6 +353,11 @@ internal static class SemanticIntentHeuristics
         return null;
     }
 
+    public static string? DetectColorFilterStyle(string instruction)
+    {
+        return SemanticMediaCatalog.NormalizeColorStyle(instruction);
+    }
+
     public static bool HasParserSignals(string instruction)
     {
         return ExtractMediaFiles(instruction).Count > 0 ||
@@ -264,6 +369,10 @@ internal static class SemanticIntentHeuristics
                ExtractAudioCueRegex.IsMatch(instruction) ||
                ReduceSizeCueRegex.IsMatch(instruction) ||
                ThumbnailCueRegex.IsMatch(instruction) ||
+               AttachSubtitleCueRegex.IsMatch(instruction) ||
+               AddSubtitleCueRegex.IsMatch(instruction) ||
+               ColorFilterCueRegex.IsMatch(instruction) ||
+               HasAdvancedDirective(instruction) ||
                HasReframeSignal(instruction);
     }
 
@@ -311,6 +420,9 @@ internal static class SemanticIntentHeuristics
         var hasVerticalCue = HasVerticalOrientationCue(instruction);
         var hasShortFormCue = HasShortFormCue(instruction);
         var subtitleFile = ExtractSubtitleFile(instruction);
+        var subtitleLanguage = ExtractSubtitleLanguage(instruction);
+        var colorFilterStyle = DetectColorFilterStyle(instruction);
+        var advancedGoal = TryBuildAdvancedFfmpegGoal(instruction);
 
         if (ExtractAudioCueRegex.Match(instruction) is { Success: true } extractCue &&
             AudioWordRegex.IsMatch(instruction))
@@ -454,6 +566,52 @@ internal static class SemanticIntentHeuristics
             }));
         }
 
+        if (AttachSubtitleCueRegex.Match(instruction) is { Success: true } attachCue &&
+            !string.IsNullOrWhiteSpace(subtitleFile))
+        {
+            candidates.Add((attachCue.Index, new IntentGoal
+            {
+                Kind = IntentGoalKinds.AttachSubtitles,
+                Parameters = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["subtitle_file"] = subtitleFile,
+                    ["language"] = subtitleLanguage
+                }
+            }));
+        }
+
+        if (!BurnSubtitleCueRegex.IsMatch(instruction) &&
+            !AttachSubtitleCueRegex.IsMatch(instruction) &&
+            AddSubtitleCueRegex.Match(instruction) is { Success: true } addSubtitleCue &&
+            !string.IsNullOrWhiteSpace(subtitleFile))
+        {
+            candidates.Add((addSubtitleCue.Index, new IntentGoal
+            {
+                Kind = IntentGoalKinds.AddSubtitles,
+                Parameters = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["subtitle_file"] = subtitleFile,
+                    ["language"] = subtitleLanguage
+                }
+            }));
+        }
+
+        if (ColorFilterCueRegex.Match(instruction) is { Success: true } colorCue)
+        {
+            var parameters = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+            if (!string.IsNullOrWhiteSpace(colorFilterStyle))
+            {
+                parameters["style"] = colorFilterStyle;
+            }
+
+            candidates.Add((colorCue.Index, new IntentGoal
+            {
+                Kind = IntentGoalKinds.ApplyColorFilter,
+                Parameters = parameters
+            }));
+        }
+
         if (ShouldConvertFormat(instruction, outputFormat))
         {
             var formatIndex = OutputFormatRegex.Match(instruction).Index;
@@ -465,6 +623,11 @@ internal static class SemanticIntentHeuristics
                     ["format"] = outputFormat
                 }
             }));
+        }
+
+        if (advancedGoal is not null)
+        {
+            candidates.Add((instruction.Length, advancedGoal));
         }
 
         if (!candidates.Any(candidate => string.Equals(candidate.Goal.Kind, IntentGoalKinds.CropFrame, StringComparison.OrdinalIgnoreCase)) &&
@@ -676,6 +839,103 @@ internal static class SemanticIntentHeuristics
     private static bool HasShortFormContext(string instruction)
     {
         return HasVerticalOrientationCue(instruction) || HasShortFormCue(instruction);
+    }
+
+    private static bool HasAdvancedDirective(string instruction)
+    {
+        return AdvancedDirectiveRegexes.Any(regex => regex.IsMatch(instruction));
+    }
+
+    private static IntentGoal? TryBuildAdvancedFfmpegGoal(string instruction)
+    {
+        var ffmpegArgs = ExtractDirectiveValue(instruction, FfmpegArgsDirectiveRegex);
+        var globalOptions = ExtractDirectiveValue(instruction, GlobalOptionsDirectiveRegex);
+        var videoFilter = ExtractDirectiveValue(instruction, VideoFilterDirectiveRegex);
+        var audioFilter = ExtractDirectiveValue(instruction, AudioFilterDirectiveRegex);
+        var filterComplex = ExtractDirectiveValue(instruction, FilterComplexDirectiveRegex);
+
+        if (string.IsNullOrWhiteSpace(ffmpegArgs) &&
+            string.IsNullOrWhiteSpace(globalOptions) &&
+            string.IsNullOrWhiteSpace(videoFilter) &&
+            string.IsNullOrWhiteSpace(audioFilter) &&
+            string.IsNullOrWhiteSpace(filterComplex))
+        {
+            return null;
+        }
+
+        var parameters = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+
+        AddParameterIfPresent(parameters, "ffmpeg_args", ffmpegArgs);
+        AddParameterIfPresent(parameters, "global_options", globalOptions);
+        AddParameterIfPresent(parameters, "video_filter", videoFilter);
+        AddParameterIfPresent(parameters, "audio_filter", audioFilter);
+        AddParameterIfPresent(parameters, "filter_complex", filterComplex);
+
+        return new IntentGoal
+        {
+            Kind = IntentGoalKinds.AdvancedFfmpeg,
+            Parameters = parameters
+        };
+    }
+
+    private static Regex BuildDirectiveRegex(params string[] markers)
+    {
+        return new Regex(
+            $"(?:{string.Join("|", markers)})\\s*[:=]\\s*",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    }
+
+    private static string? ExtractDirectiveValue(string instruction, Regex markerRegex)
+    {
+        var match = markerRegex.Match(instruction);
+
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var valueStart = match.Index + match.Length;
+        var valueEnd = instruction.Length;
+
+        foreach (var regex in AdvancedDirectiveRegexes)
+        {
+            var next = regex.Match(instruction, valueStart);
+
+            if (next.Success && next.Index < valueEnd)
+            {
+                valueEnd = next.Index;
+            }
+        }
+
+        var value = instruction[valueStart..valueEnd].Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value.TrimEnd(',', ';');
+    }
+
+    private static void AddParameterIfPresent(IDictionary<string, string?> parameters, string key, string? value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            parameters[key] = value;
+        }
+    }
+
+    private static string? NormalizeLanguageCode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return value.Trim().ToLowerInvariant() switch
+        {
+            "portuguese" or "português" or "pt-br" => "por",
+            "english" or "inglês" or "ingles" => "eng",
+            "spanish" or "espanhol" => "spa",
+            "french" or "francês" or "frances" => "fra",
+            "german" or "alemão" or "alemao" => "deu",
+            "japanese" or "japonês" or "japones" => "jpn",
+            _ => null
+        };
     }
 
     private static bool ShouldInferSocialReframeGoal(

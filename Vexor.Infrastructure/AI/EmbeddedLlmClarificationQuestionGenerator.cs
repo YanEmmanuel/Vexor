@@ -2,6 +2,7 @@ using System.Text.Json;
 using Vexor.Abstractions;
 using Vexor.Domain.Conversation;
 using Vexor.Domain.Intent;
+using Vexor.Domain.Semantics;
 
 namespace Vexor.AI;
 
@@ -158,6 +159,12 @@ public sealed class EmbeddedLlmClarificationQuestionGenerator : IClarificationQu
                 ConversationFieldIds.CropStrategy => isPortuguese
                     ? "Prefere cortar as laterais ou adicionar barras?"
                     : "Do you want to crop the sides or add padding?",
+                ConversationFieldIds.SubtitleMode => isPortuguese
+                    ? "Você quer a legenda queimada no vídeo ou como faixa selecionável?"
+                    : "Do you want the subtitles burned in or as a selectable track?",
+                ConversationFieldIds.ColorFilterStyle => isPortuguese
+                    ? $"Qual visual de cor você quer: {string.Join(", ", ResolveColorOptions(missingField.Options))}?"
+                    : $"Which color look do you want: {string.Join(", ", ResolveColorOptions(missingField.Options))}?",
                 _ => isPortuguese
                     ? "Qual informação está faltando?"
                     : "What information is missing?"
@@ -175,6 +182,13 @@ public sealed class EmbeddedLlmClarificationQuestionGenerator : IClarificationQu
             return displayOptions.Length >= 2
                 ? $"{prefix} {string.Join(separator, displayOptions)}?"
                 : $"{prefix}{(separator == " ou " ? " TikTok ou Instagram Reels?" : " TikTok or Instagram Reels?")}";
+        }
+
+        private static IReadOnlyList<string> ResolveColorOptions(IReadOnlyList<string> options)
+        {
+            return options.Count == 0
+                ? SemanticMediaCatalog.ColorFilterOptions.Select(SemanticMediaCatalog.GetColorFilterDisplayName).ToArray()
+                : options;
         }
     }
 }

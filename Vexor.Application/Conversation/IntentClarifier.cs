@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Vexor.Abstractions;
 using Vexor.Domain.Conversation;
 using Vexor.Domain.Intent;
+using Vexor.Domain.Semantics;
 using Vexor.IntentParsing;
 using Vexor.Validation;
 
@@ -86,6 +87,12 @@ public sealed class IntentClarifier : IIntentClarifier
             case ConversationFieldIds.CropStrategy:
                 updatedIntent = ApplyCropStrategy(state.CurrentIntent, prompt.Field, normalizedAnswer, out error);
                 break;
+            case ConversationFieldIds.SubtitleMode:
+                updatedIntent = ApplySubtitleMode(state.CurrentIntent, normalizedAnswer, out error);
+                break;
+            case ConversationFieldIds.ColorFilterStyle:
+                updatedIntent = ApplyColorFilterStyle(state.CurrentIntent, normalizedAnswer, out error);
+                break;
             default:
                 updatedIntent = null;
                 error = BuildError(state.Language, prompt.Field.FieldId);
@@ -161,6 +168,24 @@ public sealed class IntentClarifier : IIntentClarifier
                 GoalKind = IntentGoalKinds.TrimTime,
                 Reason = "missing_trim_range",
                 Description = "The trim goal is missing its time range."
+            });
+        }
+
+        var colorGoal = intent.Goals.FirstOrDefault(goal =>
+            string.Equals(goal.Kind, IntentGoalKinds.ApplyColorFilter, StringComparison.OrdinalIgnoreCase));
+
+        if (colorGoal is not null &&
+            string.IsNullOrWhiteSpace(SemanticMediaCatalog.NormalizeColorStyle(colorGoal.Get("style"))))
+        {
+            missingFields.Add(new MissingIntentField
+            {
+                FieldId = ConversationFieldIds.ColorFilterStyle,
+                GoalKind = IntentGoalKinds.ApplyColorFilter,
+                Reason = "missing_color_filter_style",
+                Description = "A generic color-filter request needs a concrete look.",
+                Options = SemanticMediaCatalog.ColorFilterOptions
+                    .Select(SemanticMediaCatalog.GetColorFilterDisplayName)
+                    .ToArray()
             });
         }
 
@@ -360,6 +385,92 @@ public sealed class IntentClarifier : IIntentClarifier
             InputPath = intent.InputPath,
             InputPaths = intent.InputPaths,
             Goals = updatedGoals,
+            Constraints = intent.Constraints,
+            Preferences = intent.Preferences,
+            Output = intent.Output
+        };
+    }
+
+    private static MediaIntent? ApplySubtitleMode(MediaIntent intent, string answer, out string? error)
+    {
+        var mode = SemanticMediaCatalog.NormalizeSubtitleMode(answer);
+
+        if (string.IsNullOrWhiteSpace(mode))
+        {
+            error = "Unable to determine whether subtitles should be burned in or attached as a track.";
+            return null;
+        }
+
+        var goals = intent.Goals
+            .Select(goal =>
+            {
+                if (!string.Equals(goal.Kind, IntentGoalKinds.AddSubtitles, StringComparison.OrdinalIgnoreCase))
+                {
+                    return goal;
+                }
+
+                var parameters = new Dictionary<string, string?>(goal.Parameters, StringComparer.OrdinalIgnoreCase)
+                {
+                    ["mode"] = mode
+                };
+
+                return new IntentGoal
+                {
+                    Kind = goal.Kind,
+                    Parameters = parameters
+                };
+            })
+            .ToArray();
+
+        error = null;
+        return new MediaIntent
+        {
+            InputPath = intent.InputPath,
+            InputPaths = intent.InputPaths,
+            Goals = goals,
+            Constraints = intent.Constraints,
+            Preferences = intent.Preferences,
+            Output = intent.Output
+        };
+    }
+
+    private static MediaIntent? ApplyColorFilterStyle(MediaIntent intent, string answer, out string? error)
+    {
+        var style = SemanticMediaCatalog.NormalizeColorStyle(answer);
+
+        if (string.IsNullOrWhiteSpace(style))
+        {
+            error = "Unable to determine which color look should be applied.";
+            return null;
+        }
+
+        var goals = intent.Goals
+            .Select(goal =>
+            {
+                if (!string.Equals(goal.Kind, IntentGoalKinds.ApplyColorFilter, StringComparison.OrdinalIgnoreCase))
+                {
+                    return goal;
+                }
+
+                var parameters = new Dictionary<string, string?>(goal.Parameters, StringComparer.OrdinalIgnoreCase)
+                {
+                    ["style"] = style
+                };
+
+                return new IntentGoal
+                {
+                    Kind = goal.Kind,
+                    Parameters = parameters
+                };
+            })
+            .ToArray();
+
+        error = null;
+        return new MediaIntent
+        {
+            InputPath = intent.InputPath,
+            InputPaths = intent.InputPaths,
+            Goals = goals,
             Constraints = intent.Constraints,
             Preferences = intent.Preferences,
             Output = intent.Output
@@ -728,6 +839,12 @@ public sealed class IntentClarifier : IIntentClarifier
             ConversationFieldIds.CropStrategy => isPortuguese
                 ? "Não consegui identificar se você prefere corte ou barras."
                 : "I could not determine whether you want cropping or padding.",
+            ConversationFieldIds.SubtitleMode => isPortuguese
+                ? "Não consegui identificar se a legenda deve ser queimada ou anexada como faixa."
+                : "I could not determine whether the subtitles should be burned in or attached as a track.",
+            ConversationFieldIds.ColorFilterStyle => isPortuguese
+                ? "Não consegui identificar qual visual de cor você quer."
+                : "I could not determine which color look you want.",
             _ => isPortuguese
                 ? "Não consegui usar essa resposta para continuar."
                 : "I could not use that answer to continue."

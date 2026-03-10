@@ -301,7 +301,16 @@ public sealed class ExecutionPipeline
         };
 
         errors.AddRange(state.MissingFields.Select(field =>
-            TemplateClarificationQuestionGenerator.BuildQuestion(state.Language, field)));
+        {
+            var question = TemplateClarificationQuestionGenerator.BuildQuestion(state.Language, field);
+
+            if (field.Options.Count == 0)
+            {
+                return question;
+            }
+
+            return $"{question} Options: {string.Join(", ", field.Options)}";
+        }));
 
         return errors;
     }

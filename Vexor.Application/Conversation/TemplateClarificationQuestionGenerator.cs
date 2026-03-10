@@ -1,5 +1,6 @@
 using Vexor.Abstractions;
 using Vexor.Domain.Conversation;
+using Vexor.Domain.Semantics;
 
 namespace Vexor.Conversation;
 
@@ -34,6 +35,10 @@ public sealed class TemplateClarificationQuestionGenerator : IClarificationQuest
             ConversationFieldIds.CropStrategy => isPortuguese
                 ? "Prefere cortar as laterais ou adicionar barras?"
                 : "Do you want to crop the sides or add padding?",
+            ConversationFieldIds.SubtitleMode => isPortuguese
+                ? "Você quer a legenda queimada no vídeo ou como faixa selecionável?"
+                : "Do you want the subtitles burned in or as a selectable track?",
+            ConversationFieldIds.ColorFilterStyle => BuildColorFilterQuestion(missingField, isPortuguese),
             _ => isPortuguese
                 ? "Qual informação está faltando para continuar?"
                 : "What information is missing so I can continue?"
@@ -49,5 +54,16 @@ public sealed class TemplateClarificationQuestionGenerator : IClarificationQuest
         return options.Length >= 2
             ? $"{prefix} {string.Join(separator, options)}?"
             : $"{prefix}{(separator == " ou " ? " TikTok ou Instagram Reels?" : " TikTok or Instagram Reels?")}";
+    }
+
+    private static string BuildColorFilterQuestion(MissingIntentField missingField, bool isPortuguese)
+    {
+        var styles = missingField.Options.Count == 0
+            ? SemanticMediaCatalog.ColorFilterOptions.Select(SemanticMediaCatalog.GetColorFilterDisplayName).ToArray()
+            : missingField.Options.ToArray();
+
+        return isPortuguese
+            ? $"Qual visual de cor você quer: {string.Join(", ", styles)}?"
+            : $"Which color look do you want: {string.Join(", ", styles)}?";
     }
 }

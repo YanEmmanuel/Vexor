@@ -492,4 +492,83 @@ public sealed class IntentClarifierTests
         Assert.NotNull(prompt);
         Assert.Equal("Do you want Instagram Reels or TikTok?", prompt!.Question);
     }
+
+    [Fact]
+    public void Start_GenericSubtitleRequest_DoesNotBlockExecutionWithModeQuestion()
+    {
+        var clarifier = new IntentClarifier(new StubClarificationQuestionGenerator());
+
+        var state = clarifier.Start(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.AddSubtitles,
+                    Parameters = new Dictionary<string, string?>
+                    {
+                        ["subtitle_file"] = "captions.srt"
+                    }
+                }
+            ]
+        }, "quero colocar a legenda captions.srt no video.mp4");
+
+        Assert.DoesNotContain(state.MissingFields, field => field.FieldId == ConversationFieldIds.SubtitleMode);
+    }
+
+    [Fact]
+    public async Task Start_GenericColorFilterRequest_AsksForStyleOptions()
+    {
+        var clarifier = new IntentClarifier(new StubClarificationQuestionGenerator(
+            (state, field) => TemplateClarificationQuestionGenerator.BuildQuestion(state.Language, field)));
+
+        var state = clarifier.Start(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.ApplyColorFilter
+                }
+            ]
+        }, "quero filtro de cor no video.mp4");
+
+        var field = Assert.Single(state.MissingFields);
+        Assert.Equal(ConversationFieldIds.ColorFilterStyle, field.FieldId);
+        Assert.Contains("black and white", field.Options);
+        var prompt = await clarifier.GetNextPromptAsync(state);
+        Assert.Contains("Qual visual de cor", prompt!.Question, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApplyAnswer_ColorFilterStyle_FillsSemanticColorGoal()
+    {
+        var clarifier = new IntentClarifier(new StubClarificationQuestionGenerator());
+        var state = clarifier.Start(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.ApplyColorFilter
+                }
+            ]
+        }, "add a color filter");
+
+        var result = clarifier.ApplyAnswer(
+            state,
+            new ClarificationPrompt
+            {
+                Field = state.MissingFields[0],
+                Question = "Which color look do you want?"
+            },
+            "black and white");
+
+        Assert.True(result.IsValid);
+        var goal = Assert.Single(result.Value!.CurrentIntent.Goals);
+        Assert.Equal("noir", goal.Get("style"));
+    }
 }

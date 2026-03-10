@@ -7,8 +7,11 @@ namespace Vexor.Planning;
 
 public sealed class GoalPlannerContext
 {
+    private static readonly IReadOnlyList<string> DefaultGlobalOptions = ["-hide_banner", "-y"];
+
     private readonly List<PlanStep> _steps = [];
     private readonly List<string> _notes = [];
+    private readonly List<string> _globalOptions = [.. DefaultGlobalOptions];
     private readonly List<string> _videoFilters = [];
     private readonly List<string> _audioFilters = [];
     private readonly List<string> _mapOptions = [];
@@ -48,6 +51,8 @@ public sealed class GoalPlannerContext
     public IReadOnlyList<PlanStep> Steps => _steps;
 
     public IReadOnlyList<string> Notes => _notes;
+
+    public IReadOnlyList<string> GlobalOptions => _globalOptions;
 
     public IReadOnlyList<string> VideoFilters => _videoFilters;
 
@@ -111,6 +116,23 @@ public sealed class GoalPlannerContext
     public void SetFilterComplex(string filterComplex)
     {
         _filterComplex = filterComplex;
+    }
+
+    public void AddGlobalOptions(params string[] values)
+    {
+        _globalOptions.AddRange(values);
+    }
+
+    public int AddInput(string path, params string[] options)
+    {
+        var input = new ExecutionInput
+        {
+            Path = path,
+            Options = options
+        };
+
+        Inputs.Add(input);
+        return Inputs.Count - 1;
     }
 
     public void AddMapOptions(params string[] values)
@@ -212,7 +234,7 @@ public sealed class GoalPlannerContext
             Inputs = Inputs.ToArray(),
             Steps = _steps.ToArray(),
             Notes = _notes.ToArray(),
-            GlobalOptions = ["-hide_banner", "-y"],
+            GlobalOptions = _globalOptions.ToArray(),
             FilterComplex = _filterComplex,
             VideoFilters = _videoFilters.ToArray(),
             AudioFilters = _audioFilters.ToArray(),

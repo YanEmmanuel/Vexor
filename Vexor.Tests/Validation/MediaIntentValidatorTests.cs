@@ -135,4 +135,46 @@ public sealed class MediaIntentValidatorTests
         Assert.Equal(SocialPresetNames.InstagramReels, result.Value.Constraints[0].Value);
         Assert.Equal(SocialPresetNames.InstagramReels, result.Value.Output.Preset);
     }
+
+    [Fact]
+    public void Validate_AdvancedFfmpegRequiresExplicitOptions()
+    {
+        var result = _validator.Validate(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.AdvancedFfmpeg
+                }
+            ]
+        });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Contains("advanced_ffmpeg requires", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_RejectsUnsupportedColorFilterStyle()
+    {
+        var result = _validator.Validate(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.ApplyColorFilter,
+                    Parameters = new Dictionary<string, string?>
+                    {
+                        ["style"] = "alien_ocean"
+                    }
+                }
+            ]
+        });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Contains("apply_color_filter style", StringComparison.Ordinal));
+    }
 }

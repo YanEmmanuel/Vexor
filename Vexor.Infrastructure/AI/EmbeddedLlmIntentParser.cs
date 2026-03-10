@@ -128,6 +128,10 @@ public sealed class EmbeddedLlmIntentParser : IIntentParser
                - generate_thumbnail
                - concat_clips
                - burn_subtitles
+               - attach_subtitles
+               - add_subtitles
+               - apply_color_filter
+               - advanced_ffmpeg
                Supported compatibility presets:
                - tiktok
                - instagram_reels

@@ -107,4 +107,54 @@ public sealed class FileValidatorTests
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, error => error.Contains("subtitle file", StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void Validate_RejectsMissingAttachedSubtitleFile()
+    {
+        var validator = new FileValidator(new FakeFileSystem("video.mp4"));
+
+        var result = validator.Validate(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.AttachSubtitles,
+                    Parameters = new Dictionary<string, string?>
+                    {
+                        ["subtitle_file"] = "captions.srt"
+                    }
+                }
+            ]
+        });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Contains(IntentGoalKinds.AttachSubtitles, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Validate_RejectsMissingSemanticSubtitleFile()
+    {
+        var validator = new FileValidator(new FakeFileSystem("video.mp4"));
+
+        var result = validator.Validate(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.AddSubtitles,
+                    Parameters = new Dictionary<string, string?>
+                    {
+                        ["subtitle_file"] = "captions.srt"
+                    }
+                }
+            ]
+        });
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Contains(IntentGoalKinds.AddSubtitles, StringComparison.Ordinal));
+    }
 }

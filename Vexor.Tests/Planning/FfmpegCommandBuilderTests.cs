@@ -36,4 +36,31 @@ public sealed class FfmpegCommandBuilderTests
             built.Arguments);
         Assert.Contains("\"exports/final cut.mp4\"", built.DisplayCommand);
     }
+
+    [Fact]
+    public void Build_PreservesGlobalOptionsAndExtraSubtitleInputOrder()
+    {
+        var plan = new ExecutionPlan
+        {
+            GlobalOptions = ["-hide_banner", "-y", "-loglevel", "error"],
+            Inputs =
+            [
+                new ExecutionInput { Path = "video.mp4" },
+                new ExecutionInput { Path = "captions.srt" }
+            ],
+            MapOptions = ["-map", "0", "-map", "1:0"],
+            CodecOptions = ["-c:v", "libx264", "-c:a", "aac", "-c:s", "mov_text"],
+            Output = new OutputTarget
+            {
+                Path = "output.mp4",
+                ContainerFormat = "mp4"
+            }
+        };
+
+        var built = _builder.Build(plan);
+
+        Assert.Equal(
+            ["-hide_banner", "-y", "-loglevel", "error", "-i", "video.mp4", "-i", "captions.srt", "-map", "0", "-map", "1:0", "-c:v", "libx264", "-c:a", "aac", "-c:s", "mov_text", "output.mp4"],
+            built.Arguments);
+    }
 }

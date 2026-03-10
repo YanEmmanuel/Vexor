@@ -80,6 +80,53 @@ public sealed class RuleBasedIntentParserTests
             preference.Kind == IntentPreferenceKinds.Quality && preference.Value == "balanced");
     }
 
+    [Fact]
+    public async Task ParseAsync_ParsesSelectableSubtitleAttachmentRequest()
+    {
+        var result = await _parser.ParseAsync("inject subtitles from captions.srt into video.mp4 as selectable track");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("video.mp4", result.Intent!.InputPath);
+        var subtitleGoal = Assert.Single(result.Intent.Goals, goal => goal.Kind == IntentGoalKinds.AttachSubtitles);
+        Assert.Equal("captions.srt", subtitleGoal.Get("subtitle_file"));
+        Assert.DoesNotContain(result.Intent.Goals, goal => goal.Kind == IntentGoalKinds.BurnSubtitles);
+    }
+
+    [Fact]
+    public async Task ParseAsync_ParsesGenericSubtitleRequestAsSemanticAddSubtitlesGoal()
+    {
+        var result = await _parser.ParseAsync("ah quero coloca a legenda captions.srt no video video.mp4 a legenda e em portugues");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("video.mp4", result.Intent!.InputPath);
+        var subtitleGoal = Assert.Single(result.Intent.Goals, goal => goal.Kind == IntentGoalKinds.AddSubtitles);
+        Assert.Equal("captions.srt", subtitleGoal.Get("subtitle_file"));
+        Assert.Null(subtitleGoal.Get("mode"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_ParsesGenericColorFilterRequestAsSemanticGoal()
+    {
+        var result = await _parser.ParseAsync("quero filtro de cor no video.mp4");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("video.mp4", result.Intent!.InputPath);
+        var colorGoal = Assert.Single(result.Intent.Goals, goal => goal.Kind == IntentGoalKinds.ApplyColorFilter);
+        Assert.Null(colorGoal.Get("style"));
+    }
+
+    [Fact]
+    public async Task ParseAsync_ParsesAdvancedFfmpegDirectives()
+    {
+        var result = await _parser.ParseAsync("process video.mp4 ffmpeg args: -crf 18 -preset slow video filter: eq=contrast=1.15");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("video.mp4", result.Intent!.InputPath);
+        var advancedGoal = Assert.Single(result.Intent.Goals, goal => goal.Kind == IntentGoalKinds.AdvancedFfmpeg);
+        Assert.Equal("-crf 18 -preset slow", advancedGoal.Get("ffmpeg_args"));
+        Assert.Equal("eq=contrast=1.15", advancedGoal.Get("video_filter"));
+    }
+
     [Theory]
     [InlineData("corta video.mp4 do começo até uns 20 segundos", "0", "20", "true")]
     [InlineData("deixa só os primeiros 20 segundos de video.mp4", "0", "20", null)]

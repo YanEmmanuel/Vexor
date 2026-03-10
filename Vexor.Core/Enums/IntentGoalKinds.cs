@@ -14,6 +14,10 @@ public static class IntentGoalKinds
     public const string GenerateThumbnail = "generate_thumbnail";
     public const string ConcatClips = "concat_clips";
     public const string BurnSubtitles = "burn_subtitles";
+    public const string AttachSubtitles = "attach_subtitles";
+    public const string AddSubtitles = "add_subtitles";
+    public const string ApplyColorFilter = "apply_color_filter";
+    public const string AdvancedFfmpeg = "advanced_ffmpeg";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -28,6 +32,10 @@ public static class IntentGoalKinds
         CreateGif,
         GenerateThumbnail,
         ConcatClips,
-        BurnSubtitles
+        BurnSubtitles,
+        AttachSubtitles,
+        AddSubtitles,
+        ApplyColorFilter,
+        AdvancedFfmpeg
     };
 }

@@ -110,4 +110,27 @@ public sealed class IntentEnricherTests
         Assert.Equal("20", trimGoal.Get("end"));
         Assert.Equal("true", trimGoal.Get("approximate"));
     }
+
+    [Fact]
+    public void Enrich_DefaultsGenericSubtitleRequestsToBurnMode()
+    {
+        var result = _enricher.Enrich(new MediaIntent
+        {
+            InputPath = "video.mp4",
+            Goals =
+            [
+                new IntentGoal
+                {
+                    Kind = IntentGoalKinds.AddSubtitles,
+                    Parameters = new Dictionary<string, string?>
+                    {
+                        ["subtitle_file"] = "captions.srt"
+                    }
+                }
+            ]
+        }, "add captions.srt to video.mp4", 0.82d);
+
+        var goal = Assert.Single(result.Goals);
+        Assert.Equal("burn", goal.Get("mode"));
+    }
 }

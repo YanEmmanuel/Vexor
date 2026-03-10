@@ -49,7 +49,11 @@ var planner = new ExecutionPlanComposer(
     new CreateGifPlanner(),
     new GenerateThumbnailPlanner(),
     new ConcatClipsPlanner(),
-    new BurnSubtitlesPlanner()
+    new BurnSubtitlesPlanner(),
+    new AttachSubtitlesPlanner(),
+    new AddSubtitlesPlanner(),
+    new ApplyColorFilterPlanner(),
+    new AdvancedFfmpegPlanner()
 ]);
 var commandExecutor = new CommandExecutor(processRunner);
 using var modelDownloadClient = new HttpClient();

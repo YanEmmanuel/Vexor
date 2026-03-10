@@ -87,13 +87,15 @@ public sealed class FileValidator : IFileValidator
                 errors.Add($"Unsupported resolution '{goal.Get("resolution")}'. Use values like 720p or 1280x720.");
             }
 
-            if (string.Equals(goal.Kind, IntentGoalKinds.BurnSubtitles, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(goal.Kind, IntentGoalKinds.BurnSubtitles, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(goal.Kind, IntentGoalKinds.AttachSubtitles, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(goal.Kind, IntentGoalKinds.AddSubtitles, StringComparison.OrdinalIgnoreCase))
             {
                 var subtitleFile = goal.Get("subtitle_file");
 
                 if (string.IsNullOrWhiteSpace(subtitleFile) || !_fileSystem.FileExists(subtitleFile))
                 {
-                    errors.Add("burn_subtitles requires an existing subtitle file.");
+                    errors.Add($"{goal.Kind} requires an existing subtitle file.");
                 }
             }
 

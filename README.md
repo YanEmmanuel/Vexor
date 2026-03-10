@@ -37,7 +37,9 @@ Vexor is designed for high-signal terminal workflows:
 | Format and extraction | `convert_format`, `extract_audio`, `create_gif`, `generate_thumbnail` |
 | Temporal edits | `trim_time`, implicit trims (e.g., "first 20 seconds") |
 | Framing and social | `crop_frame`, `resize`, `reframe_social` (TikTok, Instagram Reels, YouTube Shorts) |
-| Utility edits | `reduce_size`, `mute_audio`, `burn_subtitles`, `concat_clips` |
+| Utility edits | `reduce_size`, `mute_audio`, `burn_subtitles`, `attach_subtitles`, `add_subtitles`, `concat_clips` |
+| Look and style | `apply_color_filter` with semantic looks like vivid, warm, cool, noir, vintage |
+| Advanced escape hatch | `advanced_ffmpeg` directives for raw FFmpeg args, filters, and filter_complex |
 | Conversation | Input-path clarification, platform disambiguation, language-aware prompts |
 
 ---
@@ -114,6 +116,10 @@ vexor "cut video.mp4 from 00:10 to 00:25 and make it vertical for TikTok"
 vexor "extract audio from video.mp4 and convert it to mp3"
 vexor "make video.mp4 smaller and compatible with WhatsApp" --dry-run
 vexor "crop video.mp4 to 9:16 and keep quality balanced"
+vexor "inject subtitles from captions.srt into video.mp4 as selectable track"
+vexor "quero colocar a legenda captions.srt no video.mp4"
+vexor "quero filtro de cor no video.mp4"
+vexor "process video.mp4 ffmpeg args: -crf 18 -preset slow video filter: eq=contrast=1.15"
 ```
 
 ---

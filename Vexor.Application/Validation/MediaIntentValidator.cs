@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Vexor.Abstractions;
 using Vexor.Domain.Intent;
+using Vexor.Domain.Semantics;
 
 namespace Vexor.Validation;
 
@@ -148,9 +149,38 @@ public sealed class MediaIntentValidator : IIntentValidator
 
                     break;
                 case IntentGoalKinds.BurnSubtitles:
+                case IntentGoalKinds.AttachSubtitles:
+                case IntentGoalKinds.AddSubtitles:
                     if (phase == ValidationPhase.ExecutionReadiness)
                     {
-                        Require(goal.Get("subtitle_file"), "burn_subtitles requires a subtitle_file.", errors);
+                        var goalName = goal.Kind;
+                        Require(goal.Get("subtitle_file"), $"{goalName} requires a subtitle_file.", errors);
+                    }
+
+                    if (string.Equals(goal.Kind, IntentGoalKinds.AddSubtitles, StringComparison.OrdinalIgnoreCase) &&
+                        !string.IsNullOrWhiteSpace(goal.Get("mode")) &&
+                        string.IsNullOrWhiteSpace(SemanticMediaCatalog.NormalizeSubtitleMode(goal.Get("mode"))))
+                    {
+                        errors.Add("add_subtitles mode must be burn or attach.");
+                    }
+
+                    break;
+                case IntentGoalKinds.ApplyColorFilter:
+                    if (!string.IsNullOrWhiteSpace(goal.Get("style")) &&
+                        string.IsNullOrWhiteSpace(SemanticMediaCatalog.NormalizeColorStyle(goal.Get("style"))))
+                    {
+                        errors.Add("apply_color_filter style is unsupported.");
+                    }
+
+                    break;
+                case IntentGoalKinds.AdvancedFfmpeg:
+                    if (string.IsNullOrWhiteSpace(goal.Get("ffmpeg_args")) &&
+                        string.IsNullOrWhiteSpace(goal.Get("global_options")) &&
+                        string.IsNullOrWhiteSpace(goal.Get("video_filter")) &&
+                        string.IsNullOrWhiteSpace(goal.Get("audio_filter")) &&
+                        string.IsNullOrWhiteSpace(goal.Get("filter_complex")))
+                    {
+                        errors.Add("advanced_ffmpeg requires at least one explicit FFmpeg option or filter.");
                     }
 
                     break;
